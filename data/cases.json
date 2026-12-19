@@ -1,0 +1,23 @@
+[
+  {
+    "id": "PO-101",
+    "title": "Developer Laptops",
+    "description": "Purchase 3 standard developer laptops from approved vendor TechDepot.",
+    "category": "hardware",
+    "amount": 4200,
+    "vendor": "TechDepot",
+    "cost_center": "CC-ENG",
+    "quotes_attached": 1
+  },
+  {
+    "id": "PO-108",
+    "title": "Data Analytics Tool",
+    "description": "Annual license for DataPulse analytics suite for the engineering team.",
+    "category": "software",
+    "amount": 6000,
+    "vendor": "DataPulse",
+    "cost_center": "CC-ENG",
+    "quotes_attached": 1,
+    "fail_at": "budget"
+  }
+]

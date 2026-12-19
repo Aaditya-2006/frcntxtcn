@@ -1,0 +1,2036 @@
+{
+  "knowledgebase_search": {
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Natural language description of what to find."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "Conversation id from stored chat; nests the trace."
+      },
+      "datapack_id": {
+        "type": "string",
+        "description": "UUID of the datapack to search within."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier scoping the search."
+      },
+      "limit": {
+        "default": 10,
+        "type": "integer",
+        "description": "Maximum number of results to return (default 10)."
+      },
+      "skip_conversation": {
+        "default": false,
+        "type": "boolean",
+        "description": "Deprecated, no-op. Conversation-history checking\nwas removed from this tool; this parameter is kept only so\nexisting callers (e.g. the inference gateway's \"Regenerate with\nfull search\" flow) don't break while they migrate off it."
+      }
+    },
+    "required": [
+      "query",
+      "conversation_id",
+      "datapack_id"
+    ],
+    "type": "object"
+  },
+  "knowledgebase_delete_document": {
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "description": "UUID of the document to delete."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create, for trace nesting."
+      },
+      "datapack_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of the datapack. If omitted, the caller's active\ndatapack is used."
+      }
+    },
+    "required": [
+      "document_id",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "context_search": {
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Natural language description of what to find."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "Conversation id from stored chat; nests the trace."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier scoping memory/conversation lookups."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "UUID of the datapack to search within."
+      },
+      "limit": {
+        "default": 10,
+        "type": "integer",
+        "description": "Maximum number of results to return per source (default 10)."
+      },
+      "force_source": {
+        "default": "auto",
+        "type": "string",
+        "description": "``\"auto\"`` (default, all three) or ``\"conversation\"``\n/ ``\"memory\"`` / ``\"knowledge_base\"`` \u2014 see above."
+      },
+      "prompt": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional. What the user asked, when ``query`` is a rewrite of\nit. Recorded in the datapack's search log; it does not change\nthe search."
+      },
+      "verify": {
+        "default": false,
+        "type": "boolean",
+        "description": "Optional, default false. A replay of a saved search: it is\nrecorded in the event log marked verify, and is not counted in the\nowner's search log, daily counts or token-savings statistics, but it\ncounts against the user's search limit like any other search. It\nreturns the normal result. Only the Meko api_server's replay is\nhonoured; from any other caller the argument is ignored and the\nsearch is logged and counted like a normal one. Leave it off for a\nreal question."
+      },
+      "conversation_hit_distance": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional, default unset. A cosine-distance\ncutoff from 0 to 2 that replaces ``CONVERSATION_HIT_DISTANCE`` for\nthe conversation source of this call only. Unset keeps the server's\nconfigured gate. Raising it lets weaker turns count as hits, so more\nquestions get conversation context (2.0 admits every candidate) and\nmore verbatim turns are sent. The reported token_savings use a flat\nper-hit estimate, so they do not reflect those extra tokens. Ignored when\n``force_source`` leaves the conversation source out."
+      }
+    },
+    "required": [
+      "query",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "memory_add": {
+    "additionalProperties": false,
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "Plain text content to store as a memory."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from ``conversation_create``. Required for\ntrace nesting."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier. Determines which isolated\nvector collection the memory is stored in. Coding agents use\n``<client>:<repo-basename>`` (e.g. ``claude_code:myrepo``);\nother clients use a stable client name (e.g.\n``claude_desktop``); omit for the cross-project\n``meko_agent`` bucket."
+      },
+      "run_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional. Langfuse **trace metadata only** \u2014 it is attached\nas a trace tag and is NOT persisted on the memory row, so it\ndoes not scope the write and cannot be used to retrieve it. The\nrow's filterable conversation tag comes from\n``conversation_id`` alone; to read these memories back with a\nconversation filter, pass that ``conversation_id`` as\n``memory_search(run_id=\u2026)``."
+      },
+      "metadata": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional JSON string of arbitrary metadata to attach."
+      },
+      "messages": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional JSON string of conversation history as a list\nof ``{\"role\": \"...\", \"content\": \"...\"}`` objects. When\nprovided, this is used instead of wrapping ``text`` as a\nsingle user message."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "text",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "memory_delete_by_id": {
+    "additionalProperties": false,
+    "properties": {
+      "memory_id": {
+        "type": "string",
+        "description": "UUID of the memory to delete. Obtain from the ``id`` field\nreturned by memory_search or memory_get_all."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create, for trace nesting."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier whose memory store contains this memory.\nMust match the writer's `agent_id`."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "memory_id",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "memory_search": {
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Natural language description of what to find."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "Used purely for Langfuse trace nesting (so the\nsearch call appears under the active conversation in\ntraces). Does not filter results; pass ``run_id`` to filter."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier. NOTE: memory_search is cross-agent \u2014 it\nsearches every agent's memories in the datapack regardless of this\nvalue (results are scoped by datapack + user, not by agent_id), so\nyou will see rows written by other clients. The value is used only\nfor trace attribution. For naming, coding agents use\n\"<client>:<repo-basename>\", Claude Desktop uses \"claude_desktop\"."
+      },
+      "limit": {
+        "default": 10,
+        "type": "integer",
+        "description": "Maximum number of results to return (default 10)."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional. UUID of the datapack to search within. Defaults\nto the caller's default datapack when omitted."
+      },
+      "run_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional. Restricts the search to memories tagged with\nthis ``meko_conversation_id``. Omit for cross-conversation\nresults."
+      }
+    },
+    "required": [
+      "query",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "memory_get_by_id": {
+    "additionalProperties": false,
+    "properties": {
+      "memory_id": {
+        "type": "string",
+        "description": "UUID of the memory to fetch. Obtain from the ``id`` field\nreturned by memory_search or memory_get_all \u2014 must be a valid UUID,\nnot an arbitrary string."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create, for trace nesting."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier whose memory store contains this memory."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "memory_id",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "memory_get_all": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create, for trace nesting."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier, used for trace attribution only -- the\nlisting is never filtered by it. For naming, coding agents use\n\"<client>:<repo-basename>\", Claude Desktop uses \"claude_desktop\"."
+      },
+      "run_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional run identifier (ignored, kept for backward compatibility)."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "promoted": {
+        "default": false,
+        "type": "boolean",
+        "description": "If True, return promoted memories (GET /promoted-memories).\nIf False (default), return regular memories (GET /memories)."
+      },
+      "page": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional 1-based page number. Defaults to 1."
+      },
+      "page_size": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional rows per page. Defaults to 20; the server caps it\nat 100, and the response's ``page_size`` shows the value used."
+      },
+      "user_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Narrow to one member's memories. Honoured only for an owner or\nmaintainer -- every other role is scoped to its own whatever this\nsays. This is the follow-up to the ``authors`` rollup: it is how\nyou answer \"whose?\" without crawling every page."
+      },
+      "mine": {
+        "default": false,
+        "type": "boolean",
+        "description": "Narrow to your own memories. Shorthand for passing your own id,\nwhich an agent has no other way to name. Ignored when ``user_id``\nis set. The author rollup is skipped when either narrowing is in\nforce: a rollup of one person is noise."
+      }
+    },
+    "required": [
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "memory_promote": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create, for trace nesting."
+      },
+      "memory_ids": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array",
+        "description": "UUIDs to promote. Obtain from the ``id`` field returned by\nmemory_search or memory_get_all \u2014 must be valid UUIDs, not an\narbitrary string. An owner or maintainer may pass ids from any\nmember's rows."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier whose memories these are."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Target datapack. Defaults to the caller's default datapack."
+      }
+    },
+    "required": [
+      "conversation_id",
+      "memory_ids"
+    ],
+    "type": "object"
+  },
+  "memory_update": {
+    "additionalProperties": false,
+    "properties": {
+      "memory_id": {
+        "type": "string",
+        "description": "UUID of the memory to update. Obtain from the ``id`` field\nreturned by memory_search or memory_get_all \u2014 must be a valid UUID,\nnot an arbitrary string."
+      },
+      "text": {
+        "type": "string",
+        "description": "Replacement text for the memory."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create, for trace nesting."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier whose memory store contains this memory.\nMust match the writer's `agent_id`."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "required": [
+      "memory_id",
+      "text",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "memory_delete_all": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create, for trace nesting."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier whose memories to delete. Defaults to\n``meko_agent``."
+      },
+      "run_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional. Narrows the delete to rows tagged with this\n`meko_conversation_id`. Normalized the same way as\n`memory_search(run_id=\u2026)`, so a search preview and this delete\ntarget the same rows. Must be a conversation id (32 lowercase hex\nchars, hyphens optional); anything else returns `invalid_run_id`\nrather than falling back to deleting every memory for the agent."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Datapack to delete from. Defaults to your default\ndatapack. A stdio server has no default, so pass it there."
+      }
+    },
+    "required": [
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "conversation_create": {
+    "additionalProperties": false,
+    "properties": {
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier. Conversations are scoped per agent.\nUse a consistent ID across calls for the same agent. Coding\nagents use ``<client>:<repo-basename>`` (e.g.\n``claude_code:myrepo``); other clients use a stable client\nname (e.g. ``claude_desktop``)."
+      },
+      "run_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional run identifier."
+      },
+      "title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional human-readable title for the conversation."
+      },
+      "metadata": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional JSON string of arbitrary metadata to attach."
+      },
+      "session_id": {
+        "default": "",
+        "type": "string",
+        "description": "Optional session ID used as the conversation-container\ndedup key. When supplied it is HONORED so callers that derive a\nstable id (e.g. a Codex rollout basename) reconnect the same\nconversation instead of creating a duplicate. If omitted, a new\nUUID is generated. Non-hex ids are normalized deterministically\ninto a valid 32-hex Langfuse trace id (same seed -> same id), so\nthe returned conversation ``id`` may differ from the raw input\nwhile still deduplicating consistently across callers."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "UUID of the datapack whose Langfuse project stores\nthe conversation. Required whenever no server-side default\nresolves for the caller. Use ``datapack_search(query=...)`` to look up\nthe id. Calls without ``datapack_id`` and without a resolved\ndefault return ``{\"error\": \"datapack_id_required\"}`` and\npersist nothing."
+      }
+    },
+    "type": "object"
+  },
+  "conversation_add_message": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID returned by ``conversation_create``."
+      },
+      "input": {
+        "type": "string",
+        "description": "The user's prompt or question."
+      },
+      "output": {
+        "type": "string",
+        "description": "The assistant's response."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier. Must match the ``agent_id`` used in\n``conversation_create``."
+      },
+      "reasoning": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional short paragraph (1\u20133 sentences) explaining\nthe *why* behind the reply. Plain text; inline markdown\nallowed."
+      },
+      "metadata": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional JSON string of arbitrary metadata to attach."
+      },
+      "seed": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional seed string for deterministic message ID. When\nboth a hook and the MCP server use the same seed, they\nproduce the same message ID, enabling deduplication."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "UUID of the datapack whose Langfuse project stores\nthe message. Required whenever no server-side default\nresolves for the caller. Use ``datapack_search(query=...)`` to look up\nthe id. Calls without ``datapack_id`` and without a resolved\ndefault return ``{\"error\": \"datapack_id_required\"}`` and\npersist nothing."
+      },
+      "plan": {
+        "default": null,
+        "items": {
+          "type": "string"
+        },
+        "type": "array",
+        "description": "Optional list of 2\u20134 imperative, single-sentence actions\ntaken for this turn. Pass a list of strings; do not\npre-number entries."
+      }
+    },
+    "required": [
+      "conversation_id",
+      "input",
+      "output"
+    ],
+    "type": "object"
+  },
+  "conversation_get": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID of the conversation to fetch."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier. Only returns the conversation if it\nbelongs to this agent."
+      },
+      "include_messages": {
+        "default": false,
+        "type": "boolean",
+        "description": "Set True to include the full message history\n(input, output, reasoning). Default False returns metadata only."
+      },
+      "limit": {
+        "default": 100,
+        "type": "integer",
+        "description": "Max number of messages to return (default 100)."
+      },
+      "offset": {
+        "default": 0,
+        "type": "integer",
+        "description": "Number of messages to skip (default 0)."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "UUID of the datapack whose Langfuse project holds\nthe conversation. Required whenever no server-side default\nresolves for the caller. Use ``datapack_search(query=...)`` to look up\nthe id. Calls without ``datapack_id`` and without a resolved\ndefault return ``{\"error\": \"datapack_id_required\"}``."
+      }
+    },
+    "required": [
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "conversation_list": {
+    "additionalProperties": false,
+    "properties": {
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier (used for trace attribution only)."
+      },
+      "limit": {
+        "default": 20,
+        "type": "integer",
+        "description": "Max number of conversations to return (default 20)."
+      },
+      "offset": {
+        "default": 0,
+        "type": "integer",
+        "description": "Number of conversations to skip for pagination (default 0)."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Optional. Pass the active conversation_id to nest\nthe list-call's trace under it, or omit \u2014 listing does not\ndepend on a specific conversation. When omitted, the call gets\nits own ephemeral trace session so it still appears in Langfuse\nbut is not falsely attributed to an unrelated conversation."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "UUID of the datapack whose conversations to list. If\nomitted, the caller's default datapack is used. Use\n``datapack_search(query=...)`` to look up the id."
+      }
+    },
+    "type": "object"
+  },
+  "conversation_update": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID of the conversation to update."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier. Only updates if the conversation\nbelongs to this agent."
+      },
+      "title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New title (pass to change, omit to keep)."
+      },
+      "metadata": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New metadata as a JSON string (pass to replace, omit to keep)."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "UUID of the datapack whose Langfuse project holds\nthe conversation. Required whenever no server-side default\nresolves for the caller. Use ``datapack_search(query=...)`` to look up\nthe id. Calls without ``datapack_id`` and without a resolved\ndefault return ``{\"error\": \"datapack_id_required\"}``."
+      }
+    },
+    "required": [
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "conversation_delete": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID of the conversation to delete."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier. Only deletes if the conversation\nbelongs to this agent."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "UUID of the datapack whose Langfuse project holds\nthe conversation. Required whenever no server-side default\nresolves for the caller. Use ``datapack_search(query=...)`` to look up\nthe id. Calls without ``datapack_id`` and without a resolved\ndefault return ``{\"error\": \"datapack_id_required\"}``."
+      }
+    },
+    "required": [
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "datapack_create": {
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "Name for the new datapack.  Must be unique across the platform."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional UUID of a datapack for Langfuse project routing."
+      },
+      "folder_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional UUID of a project folder to file the new datapack\ninto. Only deployments with the Projects feature have folders; on\nany other deployment passing one is refused, so omit it unless\nthe project tools are in your tool list. Where it does apply, it\nsaves a second call to ``project_add_datapack``, ``project_describe``\nfinds the id, and the folder is checked before the datapack is\ncreated so a wrong id creates nothing. Omit it and the datapack is\ncreated Unfiled, which works exactly as it always has."
+      },
+      "description": {
+        "default": "",
+        "type": "string",
+        "description": "What this datapack holds, in a sentence or two. Worth\nfilling in: it is what tells the next reader -- often another\nagent, on a project shared with them -- what is in here without\nopening it. Set it here rather than with a later\n``datapack_update``; an intention recorded at creation is one that\nactually gets recorded."
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "type": "object"
+  },
+  "datapack_list": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional UUID of a datapack for Langfuse project routing."
+      },
+      "query": {
+        "default": "",
+        "type": "string",
+        "description": "Optional case-insensitive substring of the datapack name."
+      },
+      "limit": {
+        "default": 0,
+        "type": "integer",
+        "description": "Optional maximum number of rows, capped at 100. With ``limit``\nthe result is the first ``limit`` matches and does not say\nwhether more exist; ``datapack_search`` returns ``has_more``."
+      }
+    },
+    "type": "object"
+  },
+  "datapack_search": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "query": {
+        "default": "",
+        "type": "string",
+        "description": "Case-insensitive substring of the datapack name (max 200 chars)."
+      },
+      "name": {
+        "default": "",
+        "type": "string",
+        "description": "Exact datapack name."
+      },
+      "limit": {
+        "default": 20,
+        "type": "integer",
+        "description": "Rows per page, 1-100 (default 20). Out-of-range values are clamped."
+      },
+      "cursor": {
+        "default": "",
+        "type": "string",
+        "description": "``next_cursor`` from the previous page. Empty for the first page."
+      },
+      "grant": {
+        "default": "",
+        "type": "string",
+        "description": "``owner`` (datapacks you own), ``shared`` (shared with you), or\nempty for both."
+      },
+      "sort": {
+        "default": "created",
+        "type": "string",
+        "description": "``created`` (newest first, default) or ``name`` (A-Z)."
+      },
+      "include_total": {
+        "default": false,
+        "type": "boolean",
+        "description": "Also return how many datapacks match, in ``total``."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional UUID of a datapack for Langfuse project routing."
+      }
+    },
+    "type": "object"
+  },
+  "datapack_describe": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of the datapack to describe. If omitted, the caller's\ndefault datapack is used. Use ``datapack_search(query=...)`` to look up the id."
+      },
+      "include_status": {
+        "default": false,
+        "type": "boolean",
+        "description": "Set True to also fetch agent_count, knowledge_base_count,\nand provisioning status. Default False. ``knowledge_base_count`` is\nthe number of knowledge bases (always 1), not a file count; read\n``knowledge_base_file_count`` for files."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "type": "object"
+  },
+  "datapack_update": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "type": "string",
+        "description": "UUID of the datapack to update. Use ``datapack_search(query=...)`` to\nlook up the id."
+      },
+      "name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New human-readable datapack name. Optional."
+      },
+      "description": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New human-readable datapack description. Optional."
+      },
+      "conversation_search_opt_out": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "True to stop indexing this datapack's\nfuture conversation turns for search; False to re-enable. Optional."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "datapack_id"
+    ],
+    "type": "object"
+  },
+  "datapack_delete": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "type": "string",
+        "description": "UUID of the datapack to delete. Required \u2014 there is no\ndefault to avoid deleting the wrong datapack. Use ``datapack_search(query=...)``\nto look up the id."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "datapack_id"
+    ],
+    "type": "object"
+  },
+  "datapack_share": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "type": "string",
+        "description": "UUID of the datapack to share. Use\n``datapack_search(query=...)`` to look up the id."
+      },
+      "email": {
+        "type": "string",
+        "description": "Who to invite. They do not need a Meko account yet; the invite\nemail sets one up."
+      },
+      "role": {
+        "type": "string",
+        "description": "``viewer``, ``contributor`` (or ``member``) or ``maintainer``."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "datapack_id",
+      "email",
+      "role"
+    ],
+    "type": "object"
+  },
+  "datapack_share_revoke": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "type": "string",
+        "description": "UUID of the datapack the invite belongs to."
+      },
+      "invite_id": {
+        "type": "string",
+        "description": "UUID of the pending invite, as returned by ``datapack_share``."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "datapack_id",
+      "invite_id"
+    ],
+    "type": "object"
+  },
+  "track_token_usage": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "type": "string",
+        "description": "UUID from conversation_create. Determines\nwhich trace the observation hangs off."
+      },
+      "name": {
+        "type": "string",
+        "description": "Short label for the observation \u2014 used both in the\nLangfuse UI and to disambiguate token sinks in dashboards.\nRecommended: \"LLM Response\", \"LLM Summarization\",\n\"Entity Extraction\", \"Embedding (KB query)\",\n\"Embedding (conversation)\"."
+      },
+      "input_tokens": {
+        "default": 0,
+        "type": "integer",
+        "description": "Prompt / input token count from the provider's\nusage payload."
+      },
+      "output_tokens": {
+        "default": 0,
+        "type": "integer",
+        "description": "Completion / output token count. 0 for embeddings."
+      },
+      "total_tokens": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Provider-reported total. Defaults to\ninput + output when omitted (matches OpenAI's convention)."
+      },
+      "model": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional model identifier (e.g. \"gpt-4o-mini\",\n\"text-embedding-3-small\"). Shown in the Langfuse UI."
+      },
+      "message_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Optional message UUID returned by\n``conversation_add_message``. When provided, the\nobservation's metadata carries it so token spend can be\ncorrelated to a specific turn (per-turn rollups, etc.)."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Routes to the correct tenant's Langfuse project.\nOmit to use the default datapack for the request context."
+      }
+    },
+    "required": [
+      "conversation_id",
+      "name"
+    ],
+    "type": "object"
+  },
+  "artifact_put": {
+    "additionalProperties": false,
+    "properties": {
+      "filename": {
+        "type": "string",
+        "description": "Original filename including extension (e.g. \"report.pdf\")."
+      },
+      "content_base64": {
+        "type": "string",
+        "description": "Base64-encoded file bytes."
+      },
+      "content_type": {
+        "type": "string",
+        "description": "MIME type (e.g. \"application/pdf\", \"text/csv\")."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "Langfuse conversation id for trace nesting."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Target datapack UUID. Defaults to the caller's default datapack."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier for trace attribution."
+      }
+    },
+    "required": [
+      "filename",
+      "content_base64",
+      "content_type",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "artifact_get": {
+    "additionalProperties": false,
+    "properties": {
+      "content_hash": {
+        "type": "string",
+        "description": "SHA-256 hex returned by artifact_put."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "Langfuse conversation id for trace nesting."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Datapack UUID. Defaults to the caller's default datapack."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier for trace attribution."
+      }
+    },
+    "required": [
+      "content_hash",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "knowledgebase_upload_document": {
+    "additionalProperties": false,
+    "properties": {
+      "filename": {
+        "type": "string",
+        "description": "Original filename including extension (e.g. \"report.pdf\")."
+      },
+      "size": {
+        "type": "integer",
+        "description": "The file's exact size in bytes."
+      },
+      "content_hash": {
+        "type": "string",
+        "description": "SHA-256 hex digest of the file's bytes (e.g. `sha256sum` locally)."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "Langfuse conversation id for trace nesting."
+      },
+      "content_head_base64": {
+        "type": "string",
+        "description": "Base64 of the file's first 3072 bytes (the whole\n           file if shorter). Required."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Target datapack UUID. Defaults to the caller's default datapack."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier for trace attribution."
+      }
+    },
+    "required": [
+      "filename",
+      "size",
+      "content_hash",
+      "conversation_id",
+      "content_head_base64"
+    ],
+    "type": "object"
+  },
+  "knowledgebase_document_status": {
+    "additionalProperties": false,
+    "properties": {
+      "document_key": {
+        "type": "string",
+        "description": "The `key` field from knowledgebase_upload_document's response."
+      },
+      "conversation_id": {
+        "type": "string",
+        "description": "Langfuse conversation id for trace nesting."
+      },
+      "datapack_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Datapack UUID. Defaults to the caller's default datapack."
+      },
+      "agent_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Agent identifier for trace attribution."
+      }
+    },
+    "required": [
+      "document_key",
+      "conversation_id"
+    ],
+    "type": "object"
+  },
+  "project_list": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "type": "object"
+  },
+  "project_describe": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project. Use ``project_list`` to find it."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "folder_query": {
+        "default": "",
+        "type": "string",
+        "description": "Narrow the folders to those whose NAME contains this,\ncase-insensitively. Descriptions are not searched."
+      },
+      "limit": {
+        "default": 0,
+        "type": "integer",
+        "description": "Most folders to return, capped at 200 -- ask for more and you\nare given 200, with nothing in the response saying so. 0 returns\nALL of them, uncapped, which is the right answer for a small\nproject. With a limit set, the datapacks returned are only those\nin the folders on this page."
+      },
+      "offset": {
+        "default": 0,
+        "type": "integer",
+        "description": "Folders to skip, for walking a long list a page at a time.\nAdvance it by the number of folders you actually RECEIVED, never\nby the limit you asked for, and stop when you have seen\n``folder_total`` of them. Adding the limit instead skips every\nfolder between the cap and the number you asked for."
+      }
+    },
+    "required": [
+      "project_id"
+    ],
+    "type": "object"
+  },
+  "project_stats": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project. Use ``project_list`` to find it."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "project_id"
+    ],
+    "type": "object"
+  },
+  "project_create": {
+    "additionalProperties": false,
+    "properties": {
+      "project_name": {
+        "type": "string",
+        "description": "Name of the new project."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "description": {
+        "default": "",
+        "type": "string",
+        "description": "What outcome the project serves. Ask the user; draft one\nfrom the work at hand only if they decline, and show them what\nyou wrote."
+      },
+      "folders": {
+        "anyOf": [
+          {
+            "items": {},
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The folders to create, at least one. Each entry is a name, or\n``{\"folder_name\": \"...\", \"folder_description\": \"...\"}``. Prefer the\nsecond form: whoever reads this project next \u2014 usually another\nagent \u2014 has only these descriptions to tell them what belongs\nwhere, and saying so costs nothing at creation and a call per\nfolder afterwards. Folders do not nest, and a blank name is\nrefused rather than skipped -- naming the position that is blank\nis more use than a project with fewer folders than asked for.\n\nIf the object form comes back as a 400 about the request body, the\ndeployment's api_server predates it. Retry with plain names and\nset the descriptions with ``project_folder_update``; the tree is\nstill described, just in two calls instead of one."
+      }
+    },
+    "required": [
+      "project_name"
+    ],
+    "type": "object"
+  },
+  "project_update": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project. Use ``project_list`` to find it."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "project_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New name. Omit to leave the name alone."
+      },
+      "description": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New description. Omit to leave it alone; pass ``\"\"`` to\nclear it. Omitted and empty are different answers, which is why\nthis is None rather than \"\" by default."
+      }
+    },
+    "required": [
+      "project_id"
+    ],
+    "type": "object"
+  },
+  "project_folder_create": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project. Use ``project_list`` to find it."
+      },
+      "folder_name": {
+        "type": "string",
+        "description": "Name of the new folder, unique within the project."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "description": {
+        "default": "",
+        "type": "string",
+        "description": "What belongs in the folder. Optional but worth asking for."
+      }
+    },
+    "required": [
+      "project_id",
+      "folder_name"
+    ],
+    "type": "object"
+  },
+  "project_folder_update": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project."
+      },
+      "folder_id": {
+        "type": "string",
+        "description": "UUID of the folder. Use ``project_describe`` to find it."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "folder_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New name. Omit to leave the name alone."
+      },
+      "description": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "New description. Omit to leave it alone; pass ``\"\"`` to\nclear it. Omitted and empty are different answers, which is why\nthis is None rather than \"\" by default."
+      }
+    },
+    "required": [
+      "project_id",
+      "folder_id"
+    ],
+    "type": "object"
+  },
+  "project_add_datapack": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "type": "string",
+        "description": "UUID of the datapack to file."
+      },
+      "folder_id": {
+        "type": "string",
+        "description": "UUID of the destination folder."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "datapack_id",
+      "folder_id"
+    ],
+    "type": "object"
+  },
+  "project_remove_datapack": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "type": "string",
+        "description": "UUID of the datapack to unfile."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "datapack_id"
+    ],
+    "type": "object"
+  },
+  "project_members": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "project_id"
+    ],
+    "type": "object"
+  },
+  "project_share": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project. Use ``project_list`` to find it."
+      },
+      "email": {
+        "type": "string",
+        "description": "Who to invite."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "role": {
+        "default": "viewer",
+        "type": "string",
+        "description": "``viewer`` (read), ``contributor`` (write memories) or\n``maintainer`` (full). Ask rather than assuming; ``viewer`` is the\nsafe default and the one to use when the user has not said."
+      }
+    },
+    "required": [
+      "project_id",
+      "email"
+    ],
+    "type": "object"
+  },
+  "project_change_role": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project."
+      },
+      "user_id": {
+        "type": "string",
+        "description": "UUID of the member, from a ``project_members`` row whose\n``status`` is ``accepted``. Check the status, not whether the row\nhas a user id: a pending invite to somebody with an existing Meko\naccount carries one, and passing it here fails with \"has no\naccepted share\". Change a pending invitee's role by withdrawing\nthe invite with ``project_unshare`` and sharing again at the role\nyou want, which costs nothing because they have no access to\nlose."
+      },
+      "role": {
+        "type": "string",
+        "description": "``viewer`` (read), ``contributor`` (write memories) or\n``maintainer`` (full). Ask which rather than assuming."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "project_id",
+      "user_id",
+      "role"
+    ],
+    "type": "object"
+  },
+  "project_folder_delete": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project."
+      },
+      "folder_id": {
+        "type": "string",
+        "description": "UUID of the folder. Use ``project_describe`` to find it."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "project_id",
+      "folder_id"
+    ],
+    "type": "object"
+  },
+  "project_delete": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project to delete. Required \u2014 there is no\ndefault, to avoid deleting the wrong project."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      }
+    },
+    "required": [
+      "project_id"
+    ],
+    "type": "object"
+  },
+  "project_unshare": {
+    "additionalProperties": false,
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "description": "UUID of the project."
+      },
+      "user_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of a member who ACCEPTED. ``project_members`` has it."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Langfuse conversation id from stored chat; nests the trace."
+      },
+      "invite_id": {
+        "default": "",
+        "type": "string",
+        "description": "Id of a PENDING invite to withdraw instead. Pass exactly\none of this and ``user_id``."
+      }
+    },
+    "required": [
+      "project_id"
+    ],
+    "type": "object"
+  },
+  "selflearning_status": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of the datapack. If omitted, the caller's default datapack is used."
+      },
+      "last": {
+        "default": "",
+        "type": "string",
+        "description": "Window as ``Nd``, for example ``7d`` or ``30d``. Default is the Self-learning tab's own (14 days)."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Conversation id from conversation_create; nests the trace."
+      }
+    },
+    "type": "object"
+  },
+  "selflearning_query_log": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of the datapack. If omitted, the caller's default datapack is used."
+      },
+      "band": {
+        "default": "low",
+        "type": "string",
+        "description": "``low`` (default), ``mid``, ``high``, ``all``, or a comma list such as ``low,mid``."
+      },
+      "reason": {
+        "default": "",
+        "type": "string",
+        "description": "Only searches with this reason."
+      },
+      "category": {
+        "default": "",
+        "type": "string",
+        "description": "Only searches in this category."
+      },
+      "log_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of one search to read in full. Ignores the other filters."
+      },
+      "page": {
+        "default": 1,
+        "type": "integer",
+        "description": "1-based page of 10 rows."
+      },
+      "last": {
+        "default": "7d",
+        "type": "string",
+        "description": "Window as ``Nd``. Default ``7d``. The log keeps about 30 days."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Conversation id from conversation_create; nests the trace."
+      }
+    },
+    "type": "object"
+  },
+  "selflearning_shortfalls": {
+    "additionalProperties": false,
+    "properties": {
+      "todo_id": {
+        "type": "string",
+        "description": "The to-do to list."
+      },
+      "datapack_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of the datapack. If omitted, the caller's default datapack is used."
+      },
+      "page": {
+        "default": 1,
+        "type": "integer",
+        "description": "1-based page of 10."
+      },
+      "last": {
+        "default": "",
+        "type": "string",
+        "description": "Window as ``Nd``. Default is the Self-learning tab's own (14 days)."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Conversation id from conversation_create; nests the trace."
+      }
+    },
+    "required": [
+      "todo_id"
+    ],
+    "type": "object"
+  },
+  "selflearning_verify": {
+    "additionalProperties": false,
+    "properties": {
+      "datapack_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of the datapack. If omitted, the caller's default datapack is used."
+      },
+      "log_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of a search from the log to save and replay."
+      },
+      "test_prompt_id": {
+        "default": "",
+        "type": "string",
+        "description": "UUID of a saved test prompt to replay. Give this or ``log_id``, not both."
+      },
+      "conversation_id": {
+        "default": "",
+        "type": "string",
+        "description": "Conversation id from conversation_create; nests the trace."
+      }
+    },
+    "type": "object"
+  }
+}
