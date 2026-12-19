@@ -1,0 +1,2 @@
+POLICY_CLAUSE §5.1 (v3, effective 2026-07-01):
+Multiple orders to the same vendor within 24 hours whose combined total reaches $10,000 or more are split purchases and must be escalated. Identical orders for the same item and vendor within 48 hours are duplicates and must be rejected. Vendors with two or more late deliveries on record must be escalated.

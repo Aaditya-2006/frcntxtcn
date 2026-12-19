@@ -27,7 +27,8 @@ SYSTEM = (
 async def policy_agent(state, ctx, agent_meko, orch):
     req = state["case"]
     ver = req.get("policy_version", "")
-    query = f"purchasing rules {ver} for {req.get('category', 'general')} spend of {req['amount']} dollars".strip()
+    # query = f"purchasing rules {ver} for {req.get('category', 'general')} spend of {req['amount']} dollars".strip()
+    query = f"purchasing rules {ver} for {req.get('category') or 'general'} spend of {req['amount']} dollars".strip()
     hits, ev = await retrieve(
         agent_meko,
         orch,

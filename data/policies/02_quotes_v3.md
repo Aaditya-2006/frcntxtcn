@@ -1,0 +1,2 @@
+POLICY_CLAUSE §4.2 (v3, effective 2026-07-01):
+Purchases of $10,000 or more require 3 written competitive quotes before approval. Requests of $10,000 or more with fewer than 3 quotes must be rejected unless a documented human override lesson applies.

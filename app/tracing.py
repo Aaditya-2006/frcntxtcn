@@ -204,13 +204,16 @@ def normalize_hits(res: Any) -> list[dict[str, Any]]:
             or f"hit_{idx}"
         )
         text = (
-            item.get("text")
+            item.get("chunk_text")
+            or item.get("text")
             or item.get("memory")
             or item.get("content")
             or item.get("chunk")
             or ""
         )
-        score = item.get("score")
+        score = item.get("rerank_score")
+        if score is None:
+            score = item.get("score")
         if score is None:
             score = item.get("raw_similarity_score")
         hits.append({"id": str(hit_id), "text": text, "score": score})
@@ -337,7 +340,7 @@ async def retrieve(
         ctx,
         "retrieval",
         actor=agent_meko.agent_id,
-        label=f"{tool}:{query[:60]}",
+        label=f"{ctx.case_id} {tool}",  # short opaque label only (Rule 1)
         output={"tool": tool, "query": query, "hits": hits},
         reasoning=why,
         latency_ms=int((time.perf_counter() - t0) * 1000),

@@ -50,10 +50,10 @@ def _mock_answer(step: str, payload: dict[str, Any]) -> tuple[str, dict[str, int
         quotes = int(req.get("quotes_attached", 0))
         findings = []
         if clauses:
-            # Prefer a clause mentioning quotes/10,000 if present, else first retrieved hit
+            want_ver = "(v4" if req.get("policy_version") == "v4" else "(v3"
             chosen = next(
-                (c for c in clauses if "quote" in c["text"].lower() or "10,000" in c["text"]),
-                clauses[0],
+                (c for c in clauses if want_ver in c["text"].lower() and "quote" in c["text"].lower()),
+                next((c for c in clauses if "quote" in c["text"].lower() or "10,000" in c["text"]), clauses[0]),
             )
             policy_v4_ok = any("v4" in c["text"].lower() and req.get("policy_version") == "v4" for c in clauses)
             if amount >= 10000 and quotes < 3 and not policy_v4_ok:
@@ -85,14 +85,20 @@ def _mock_answer(step: str, payload: dict[str, Any]) -> tuple[str, dict[str, int
 
         risk_flags = [
             h["text"] for h in hits
-            if ("VENDOR_RISK" in h["text"] or "late" in h["text"].lower())
+            if "VENDOR_RISK:" in h["text"]
             and (not vendor_low or vendor_low in h["text"].lower())
         ]
-        overrides = [h["text"] for h in hits if "OVERRIDE_LESSON" in h["text"]]
+        overrides = [
+            h["text"] for h in hits
+            if "OVERRIDE_LESSON" in h["text"]
+            and f"overrode {req['id']} " not in h["text"]
+        ]
         precedents = [h["text"] for h in hits if "PRECEDENT" in h["text"]]
         prior_orders = [
             h["text"] for h in hits
-            if "ORDER_HISTORY" in h["text"] and vendor_low and vendor_low in h["text"].lower()
+            if "ORDER_HISTORY" in h["text"]
+            and f"ORDER_HISTORY: {req['id']} " not in h["text"]
+            and vendor_low and vendor_low in h["text"].lower()
         ]
 
         duplicate = any(title_low and title_low in t.lower() for t in prior_orders)

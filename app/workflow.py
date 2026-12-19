@@ -39,7 +39,8 @@ async def run_case(
 
     ctx, case_event_id = await open_case(orch, case)
     state: dict[str, Any] = {"case": case, "case_event_id": case_event_id}
-    start = 0
+    # start = 0
+    start = STEPS.index("decide") if float(case.get("amount", 0)) >= 100_000 else 0
 
     for i in range(start, len(STEPS)):
         name = STEPS[i]

@@ -20,6 +20,9 @@ from app.meko import Meko
 from app.tracing import events_for, verify_chain
 from app.workflow import run_case
 
+from app.override import run_override_case
+from app.seed import seed_datapack
+
 cli = typer.Typer(help="Show Your Work - Auditable multi-agent purchase approval CLI.")
 
 
@@ -65,16 +68,32 @@ def run(
     asyncio.run(_run_one(case_id, fail_at))
 
 
+# @cli.command("run-all")
+# def run_all() -> None:
+#     """Run all cases in data/cases.json in sequence."""
+#     async def _all():
+#         cases = _load_cases()
+#         async with AsyncExitStack() as stack:
+#             orch, agents = await _open_sessions(stack)
+#             for case in cases:
+#                 res = await run_case(case, agents, orch, fail_at=case.get("fail_at"))
+#                 print(f"{case['id']}: {res}")
+#     asyncio.run(_all())
 @cli.command("run-all")
 def run_all() -> None:
-    """Run all cases in data/cases.json in sequence."""
     async def _all():
         cases = _load_cases()
         async with AsyncExitStack() as stack:
             orch, agents = await _open_sessions(stack)
+            vendor_meko = agents["vendor"][0]
             for case in cases:
-                res = await run_case(case, agents, orch, fail_at=case.get("fail_at"))
-                print(f"{case['id']}: {res}")
+                if case.get("override_of"):
+                    res = await run_override_case(case, vendor_meko, orch)
+                else:
+                    res = await run_case(case, agents, orch, fail_at=case.get("fail_at"))
+                print(f"{case['id']:6s} | {case['title']:30s} -> {res['status']}")
+                if case["id"] in ("PO-105", "PO-113"):
+                    await asyncio.sleep(3)
     asyncio.run(_all())
 
 
@@ -114,10 +133,44 @@ def export_site() -> None:
     typer.echo("TODO: implement in Section 15")
 
 
+# @cli.command()
+# def override(case_id: str, reason: str = typer.Option(..., "--reason")) -> None:
+#     """Record a human override and save a lesson to Meko (Section 8/9)."""
+#     typer.echo("TODO: implement in Section 8/9")
 @cli.command()
-def override(case_id: str, reason: str = typer.Option(..., "--reason")) -> None:
-    """Record a human override and save a lesson to Meko (Section 8/9)."""
-    typer.echo("TODO: implement in Section 8/9")
+def override(
+    case_id: str,
+    reason: str = typer.Option(..., "--reason", help="Written business justification for the override"),
+) -> None:
+    """Record a standalone human override for a rejected case."""
+    async def _ov():
+        by_id = {c["id"]: c for c in _load_cases()}
+        if case_id not in by_id:
+            raise typer.BadParameter(f"Unknown case_id: {case_id}")
+        target = by_id[case_id]
+        ov_case = {
+            **target,
+            "id": f"OV-{case_id}",
+            "title": f"Human Override for {case_id}",
+            "override_of": case_id,
+            "override_reason": reason,
+        }
+        async with AsyncExitStack() as stack:
+            orch = await stack.enter_async_context(Meko("po:orchestrator"))
+            vendor_meko = await stack.enter_async_context(Meko("po:vendor"))
+            res = await run_override_case(ov_case, vendor_meko, orch)
+        print(f"Override recorded -> {res}")
+    asyncio.run(_ov())
+
+
+@cli.command()
+def seed(
+    no_promote: bool = typer.Option(
+        False, "--no-promote", help="Skip memory_promote if policies were uploaded via the Portal"
+    ),
+) -> None:
+    """Seed policies into Meko KB and baseline vendor memories."""
+    asyncio.run(seed_datapack(promote_policies=not no_promote))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,2 @@
+POLICY_CLAUSE §4.2 (v4, effective 2026-11-01):
+Pre-approved software renewals and analytics licenses up to $15,000 may be approved with 1 written quote under policy v4. All other purchases of $10,000 or more still require 3 written quotes.

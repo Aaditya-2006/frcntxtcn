@@ -41,14 +41,23 @@ def check_evidence(decision: Decision, events: list[dict]) -> None:
 
 
 async def decide_agent(state, ctx, agent_meko, orch):
+    # req = state["case"]
+    # intake = state["intake"]
+    # evidence_ids = {
+    #     "case": state["case_event_id"],
+    #     "intake": state["intake_evidence"],
+    #     "policy": state["policy_evidence"],
+    #     "vendor": state["vendor_evidence"],
+    #     "budget": state["budget_evidence"],
+    # }
     req = state["case"]
-    intake = state["intake"]
+    intake = state.get("intake", {})
     evidence_ids = {
         "case": state["case_event_id"],
-        "intake": state["intake_evidence"],
-        "policy": state["policy_evidence"],
-        "vendor": state["vendor_evidence"],
-        "budget": state["budget_evidence"],
+        "intake": state.get("intake_evidence", state["case_event_id"]),
+        "policy": state.get("policy_evidence", state["case_event_id"]),
+        "vendor": state.get("vendor_evidence", state["case_event_id"]),
+        "budget": state.get("budget_evidence", state["case_event_id"]),
     }
 
     # 1. Hard rules in code first (no LLM call)
