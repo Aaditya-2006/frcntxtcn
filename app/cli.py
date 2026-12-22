@@ -23,6 +23,9 @@ from app.workflow import run_case
 from app.override import run_override_case
 from app.seed import seed_datapack
 
+from app.explain import build_explanation, format_terminal_card, render_html_card
+from app.readback import read_back
+
 cli = typer.Typer(help="Show Your Work - Auditable multi-agent purchase approval CLI.")
 
 
@@ -110,9 +113,82 @@ def replay(case_id: str, policy: Optional[str] = typer.Option(None, "--policy"))
 
 
 @cli.command()
-def explain(case_id: str) -> None:
-    """Print the 2-minute explanation for a case (Section 9)."""
-    typer.echo("TODO: implement in Section 9")
+async def _resolve_meko_trace(case_id: str) -> tuple[str | None, list[dict] | None, bool | None]:
+    """Read back the newest Meko conversation for case_id and verify its hash chain."""
+    from app.explain import lookup_trace_id_local
+
+    async with Meko("po:orchestrator") as orch:
+        trace_id = lookup_trace_id_local(case_id)
+        if not trace_id:
+            listed = await orch.call("conversation_list")
+            convs = (
+                listed.get("conversations")
+                or listed.get("results")
+                or listed.get("items")
+                or (listed if isinstance(listed, list) else [])
+            )
+            matches = [
+                c for c in convs
+                if isinstance(c, dict) and (
+                    (c.get("metadata") or {}).get("case_id") == case_id
+                    or str(c.get("title", "")).startswith(case_id + " ")
+                )
+            ]
+            if not matches:
+                return None, None, None
+            matches.sort(key=lambda c: str(c.get("started_at", "")))
+            trace_id = matches[-1].get("conversation_id") or matches[-1].get("id")
+
+        remote = await read_back(orch, trace_id)
+        ok, _ = verify_chain(remote)
+        return trace_id, remote, ok
+
+
+@cli.command()
+def explain(
+    case_id: Optional[str] = typer.Argument(None, help="Case ID to explain (e.g. PO-102)"),
+    html_out: bool = typer.Option(False, "--html", help="Export standalone HTML card to exports/"),
+    local: bool = typer.Option(False, "--local", help="Skip live Meko verification lookup"),
+    all_cases: bool = typer.Option(False, "--all", help="Check explanation + grounding across all 15 cases"),
+) -> None:
+    """Build and display the plain-English 'Explain this decision' card."""
+    if all_cases:
+        for c in _load_cases():
+            evs = events_for(c["id"])
+            x = build_explanation(evs)
+            status = "GROUNDED" if x["all_grounded"] else "UNGROUNDED"
+            print(f"{c['id']:6s} | {x['outcome']:10s} | {status:10s} | {x['narrative'][:95]}")
+        return
+
+    if not case_id:
+        raise typer.BadParameter("Provide a case_id (e.g. PO-102) or pass --all.")
+
+    evs = events_for(case_id)
+    if not evs:
+        raise typer.BadParameter(f"No trace found in local ledger for '{case_id}'. Did you mean PO-102?")
+    trace_id, remote_count, remote_ok = None, None, None
+    if not local:
+        try:
+            trace_id, remote_evs, remote_ok = asyncio.run(_resolve_meko_trace(case_id))
+            if remote_evs is not None:
+                remote_count = len(remote_evs)
+        except Exception as e:
+            print(f"[warn] Live Meko verify skipped: {e}")
+
+    x = build_explanation(
+        evs,
+        trace_id=trace_id,
+        meko_verified_count=remote_count,
+        meko_chain_ok=remote_ok,
+    )
+    print(format_terminal_card(x))
+
+    if html_out:
+        out_dir = Path("exports")
+        out_dir.mkdir(exist_ok=True)
+        out_file = out_dir / f"explain_{case_id}.html"
+        out_file.write_text(render_html_card(x), encoding="utf-8")
+        print(f"\nSaved HTML card -> {out_file.resolve()}")
 
 
 @cli.command()

@@ -111,6 +111,7 @@ DB.execute(
         event_id TEXT PRIMARY KEY,
         case_id  TEXT,
         run_id   TEXT,
+        trace_id TEXT,
         seq      INTEGER,
         kind     TEXT,
         agent    TEXT,
@@ -120,11 +121,24 @@ DB.execute(
     )
     """
 )
+cols = [r[1] for r in DB.execute("PRAGMA table_info(events)").fetchall()]
+if "trace_id" not in cols:
+    DB.execute("ALTER TABLE events ADD COLUMN trace_id TEXT")
 DB.commit()
 
 
-def canon(o: Any) -> str:
-    return json.dumps(o, sort_keys=True, separators=(",", ":"), default=str)
+def _normalize_canon(obj: Any) -> Any:
+    if isinstance(obj, float) and obj.is_integer():
+        return int(obj)
+    if isinstance(obj, dict):
+        return {k: _normalize_canon(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_normalize_canon(v) for v in obj]
+    return obj
+
+
+def canon(x: Any) -> str:
+    return json.dumps(_normalize_canon(x), sort_keys=True, separators=(",", ":"), default=str)
 
 
 def sha(s: str) -> str:
@@ -141,17 +155,18 @@ class Ctx:
     last_hash: str = "GENESIS"
 
 
-def store_local(ev: dict[str, Any], in_meko: int = 0) -> None:
+def store_local(ev: dict[str, Any], in_meko: int = 0, trace_id: str | None = None) -> None:
     DB.execute(
         """
         INSERT OR IGNORE INTO events
-        (event_id, case_id, run_id, seq, kind, agent, ts, body, in_meko)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (event_id, case_id, run_id, trace_id, seq, kind, agent, ts, body, in_meko)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             ev["event_id"],
             ev["case_id"],
             ev["run_id"],
+            trace_id,
             ev["seq"],
             ev["kind"],
             ev["agent"],
@@ -259,7 +274,7 @@ async def emit(
     ev = {**body, "prev_hash": ctx.last_hash, "hash": h}
 
     # Outbox first so nothing is lost if Meko fails
-    store_local(ev, in_meko=0)
+    store_local(ev, in_meko=0, trace_id=ctx.trace_id)
     ctx.last_id, ctx.last_hash = event_id, h
 
     call_args: dict[str, Any] = {

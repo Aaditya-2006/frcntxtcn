@@ -85,25 +85,39 @@ def _mock_answer(step: str, payload: dict[str, Any]) -> tuple[str, dict[str, int
 
         risk_flags = [
             h["text"] for h in hits
-            if "VENDOR_RISK:" in h["text"]
+            if h["text"].startswith("VENDOR_RISK:")
             and (not vendor_low or vendor_low in h["text"].lower())
         ]
         overrides = [
             h["text"] for h in hits
-            if "OVERRIDE_LESSON" in h["text"]
+            if h["text"].startswith("OVERRIDE_LESSON:")
             and f"overrode {req['id']} " not in h["text"]
         ]
-        precedents = [h["text"] for h in hits if "PRECEDENT" in h["text"]]
+        precedents = [
+            h["text"] for h in hits
+            if h["text"].startswith("PRECEDENT:")
+        ]
         prior_orders = [
             h["text"] for h in hits
-            if "ORDER_HISTORY" in h["text"]
+            if h["text"].startswith("ORDER_HISTORY:")
             and f"ORDER_HISTORY: {req['id']} " not in h["text"]
             and vendor_low and vendor_low in h["text"].lower()
         ]
 
         duplicate = any(title_low and title_low in t.lower() for t in prior_orders)
+        # prior_total = 0.0
+        # for t in prior_orders:
+        #     m = re.search(r"\$([0-9,]+(?:\.[0-9]+)?)", t)
+        #     if m:
+        #         prior_total += float(m.group(1).replace(",", ""))
+        seen_po: set[str] = set()
         prior_total = 0.0
         for t in prior_orders:
+            po_m = re.search(r"\b(PO-\d+)\b", t)
+            po_key = po_m.group(1) if po_m else t[:60]
+            if po_key in seen_po:
+                continue
+            seen_po.add(po_key)
             m = re.search(r"\$([0-9,]+(?:\.[0-9]+)?)", t)
             if m:
                 prior_total += float(m.group(1).replace(",", ""))
@@ -183,7 +197,7 @@ def _mock_answer(step: str, payload: dict[str, Any]) -> tuple[str, dict[str, int
             reasons.append({
                 "text": f"Combined recent spend with {req['vendor']} reaches ${vendor['combined_vendor_spend']:,.2f}, crossing the $10,000 threshold.",
                 "role": "blocking",
-                "evidence": [ev["vendor"]],
+                "evidence": [ev["vendor"], ev["vendor_llm"], ev["policy"]],
                 "source_label": "Meko memory (split-order check)",
             })
             changes.append("Consolidate the orders and submit with 3 written quotes for review.")

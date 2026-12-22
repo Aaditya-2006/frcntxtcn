@@ -57,11 +57,25 @@ async def decide_agent(state, ctx, agent_meko, orch):
         "intake": state.get("intake_evidence", state["case_event_id"]),
         "policy": state.get("policy_evidence", state["case_event_id"]),
         "vendor": state.get("vendor_evidence", state["case_event_id"]),
+        "vendor_llm": state.get("vendor_llm_evidence", state["case_event_id"]),
         "budget": state.get("budget_evidence", state["case_event_id"]),
     }
 
     # 1. Hard rules in code first (no LLM call)
     if float(req["amount"]) >= 100000:
+        rule_ev = await emit(
+            orch,
+            ctx,
+            "tool.call",
+            actor=agent_meko.agent_id,
+            label="hard_rule:R1",
+            output={
+                "tool": "hard_rule.R1",
+                "args": {"amount": float(req["amount"]), "threshold": 100000},
+                "result": {"triggered": True, "outcome": "ESCALATE"},
+            },
+            reasoning=f"Evaluated Hard rule R1: ${req['amount']:,.2f} >= $100,000 threshold.",
+        )
         decision = Decision(
             summary=f"{req['id']} escalated to CFO under Hard rule R1 (${req['amount']:,.2f} >= $100,000).",
             outcome="ESCALATE",
@@ -69,7 +83,7 @@ async def decide_agent(state, ctx, agent_meko, orch):
                 Reason(
                     text=f"Amount (${req['amount']:,.2f}) reaches the $100,000 mandatory CFO escalation threshold.",
                     role="blocking",
-                    evidence=[evidence_ids["case"]],
+                    evidence=[evidence_ids["case"], rule_ev["event_id"]],
                     source_label="Hard rule R1",
                 )
             ],

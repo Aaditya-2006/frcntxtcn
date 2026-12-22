@@ -39,7 +39,7 @@ async def vendor_agent(state, ctx, agent_meko, orch):
         limit=20,
         why=f"Searched Meko memory for vendor history, recent orders, and precedents for {req['vendor']}.",
     )
-    verdict, _ = await llm_json(
+    verdict, llm_ev = await llm_json(
         SYSTEM,
         {"request": req, "memories": hits},
         VendorVerdict,
@@ -54,4 +54,8 @@ async def vendor_agent(state, ctx, agent_meko, orch):
         "withheld": ["raw request description"],
         "evidence": [ev["event_id"]],
     }
-    return {"vendor": verdict.model_dump(), "vendor_evidence": ev["event_id"]}, note
+    return {
+        "vendor": verdict.model_dump(),
+        "vendor_evidence": ev["event_id"],
+        "vendor_llm_evidence": llm_ev["event_id"],
+    }, note
