@@ -26,6 +26,9 @@ from app.seed import seed_datapack
 from app.explain import build_explanation, format_terminal_card, render_html_card
 from app.readback import read_back
 
+from app.integrity import check_trace_integrity
+from app.swimlane import format_terminal_swimlane, render_swimlane_html
+
 cli = typer.Typer(help="Show Your Work - Auditable multi-agent purchase approval CLI.")
 
 
@@ -247,6 +250,59 @@ def seed(
 ) -> None:
     """Seed policies into Meko KB and baseline vendor memories."""
     asyncio.run(seed_datapack(promote_policies=not no_promote))
+
+
+@cli.command()
+def swimlane(
+    case_id: Optional[str] = typer.Argument(None, help="Case ID to inspect (e.g. PO-102)"),
+    html_out: bool = typer.Option(False, "--html", help="Export interactive SVG swimlane to exports/"),
+    local: bool = typer.Option(False, "--local", help="Skip live Meko readback integrity check"),
+    all_cases: bool = typer.Option(False, "--all", help="Run integrity checks across all 15 cases"),
+) -> None:
+    """Verify cross-agent trace integrity and render the swimlane (Section 10)."""
+    if all_cases:
+        total_problems = 0
+        for c in _load_cases():
+            evs = events_for(c["id"])
+            rep = check_trace_integrity(evs)
+            total_problems += rep["problem_count"]
+            status = "PASS" if rep["ok"] else "FAIL"
+            print(
+                f"{c['id']:6s} | {status:4s} | lanes={len(rep['lanes'])} | "
+                f"handoffs={len(rep['handoffs'])} | problems={rep['problem_count']}"
+            )
+            for p in rep["problems"]:
+                print(f"         [!] {p}")
+        print(f"\nTotal integrity problems across all cases: {total_problems}")
+        return
+
+    if not case_id:
+        raise typer.BadParameter("Provide a case_id (e.g. PO-102) or pass --all.")
+
+    evs = events_for(case_id)
+    if not evs:
+        raise typer.BadParameter(f"No trace found in local ledger for '{case_id}'.")
+
+    rep = check_trace_integrity(evs)
+    trace_id, meko_ok, meko_count = None, None, None
+    if not local:
+        try:
+            trace_id, remote_evs, _ = asyncio.run(_resolve_meko_trace(case_id))
+            if remote_evs is not None:
+                remote_rep = check_trace_integrity(remote_evs)
+                meko_ok = remote_rep["ok"]
+                meko_count = len(remote_evs)
+        except Exception as e:
+            print(f"[warn] Live Meko integrity check skipped: {e}")
+
+    print(format_terminal_swimlane(evs, rep, meko_ok=meko_ok, meko_count=meko_count))
+
+    if html_out:
+        out_dir = Path("exports")
+        out_dir.mkdir(exist_ok=True)
+        out_file = out_dir / f"swimlane_{case_id}.html"
+        out_file.write_text(render_swimlane_html(evs, rep, trace_id=trace_id), encoding="utf-8")
+        print(f"\nSaved swimlane HTML -> {out_file.resolve()}")
 
 
 if __name__ == "__main__":

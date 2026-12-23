@@ -283,8 +283,21 @@ def build_explanation(
                 "agent": e["agent"],
                 "label": STEP_LABELS.get(e["agent"], e["agent"]),
                 "what": e.get("reasoning", ""),
+                "to": note.get("to"),
+                "payload_hash": note.get("payload_hash"),
                 "passed_on": note.get("passed_on"),
                 "withheld": note.get("withheld", []),
+                "event_id": e["event_id"],
+            })
+        elif e.get("kind") == "decision":
+            steps.append({
+                "agent": e["agent"],
+                "label": STEP_LABELS.get(e["agent"], e["agent"]),
+                "what": e.get("reasoning", ""),
+                "to": None,
+                "payload_hash": None,
+                "passed_on": e.get("output"),
+                "withheld": [],
                 "event_id": e["event_id"],
             })
         elif e.get("kind") == "override":
@@ -292,6 +305,8 @@ def build_explanation(
                 "agent": e["agent"],
                 "label": "Human Override — Finance Lead review",
                 "what": e.get("reasoning", ""),
+                "to": None,
+                "payload_hash": None,
                 "passed_on": e.get("output"),
                 "withheld": [],
                 "event_id": e["event_id"],
