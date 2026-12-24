@@ -16,7 +16,27 @@ KIND_COLORS = {
     "memory.write": ("#be185d", "#fce7f3"),
     "override": ("#9a3412", "#ffedd5"),
     "run.failed": ("#b91c1c", "#fee2e2"),
+    "run.resumed": ("#0369a1", "#e0f2fe"),
 }
+
+STEP_TO_LANE = {
+    "intake": "po:intake",
+    "policy": "po:policy",
+    "vendor": "po:vendor",
+    "budget": "po:budget",
+    "decide": "po:decider",
+}
+
+
+def _visual_lane(ev: dict[str, Any], lanes: list[str]) -> str | None:
+    if ev.get("agent") in lanes:
+        return ev["agent"]
+    if ev.get("kind") == "run.resumed":
+        step = (ev.get("output") or {}).get("resuming_step", "")
+        target = STEP_TO_LANE.get(step)
+        if target in lanes:
+            return target
+    return None
 
 
 def format_terminal_swimlane(
@@ -41,7 +61,7 @@ def format_terminal_swimlane(
 
     lines.append("\nLANES (events left -> right):")
     for idx, lane in enumerate(rep["lanes"], 1):
-        lane_evs = [e for e in ordered if e["agent"] == lane]
+        lane_evs = [e for e in ordered if _visual_lane(e, rep["lanes"]) == lane]
         ev_str = " -> ".join(f"#{e['seq']}:{e['kind']}" for e in lane_evs)
         lines.append(f"  [{idx}] {lane:12s} | {ev_str}")
 
@@ -81,7 +101,7 @@ def render_swimlane_html(
     esc = html.escape
 
     lanes = rep["lanes"] or ["po:orchestrator"]
-    lane_events = [e for e in ordered if e.get("agent") in lanes]
+    lane_events = [e for e in ordered if _visual_lane(e, lanes) is not None]
     trigger = next((e for e in ordered if e.get("kind") == "case.received"), None)
 
     # SVG layout coordinates
@@ -99,7 +119,7 @@ def render_swimlane_html(
     pos: dict[str, tuple[int, int]] = {}
     for col, ev in enumerate(lane_events):
         cx = left_pad + col * col_step + node_w // 2
-        cy = lane_y[ev["agent"]]
+        cy = lane_y[_visual_lane(ev, lanes)]
         pos[ev["event_id"]] = (cx, cy)
 
     svg_parts: list[str] = []
@@ -117,7 +137,7 @@ def render_swimlane_html(
 
     # Within-lane sequence connectors (dashed)
     for lane in lanes:
-        evs_in_lane = [e for e in lane_events if e["agent"] == lane]
+        evs_in_lane = [e for e in lane_events if _visual_lane(e, lanes) == lane]
         for a, b in zip(evs_in_lane, evs_in_lane[1:]):
             x1, y1 = pos[a["event_id"]]
             x2, y2 = pos[b["event_id"]]

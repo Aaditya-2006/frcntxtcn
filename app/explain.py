@@ -311,6 +311,28 @@ def build_explanation(
                 "withheld": [],
                 "event_id": e["event_id"],
             })
+        elif e.get("kind") == "run.failed":
+            steps.append({
+                "agent": e["agent"],
+                "label": f"Service interruption — {(e.get('output') or {}).get('step', 'step')}",
+                "what": e.get("reasoning", ""),
+                "to": None,
+                "payload_hash": None,
+                "passed_on": e.get("output"),
+                "withheld": [],
+                "event_id": e["event_id"],
+            })
+        elif e.get("kind") == "run.resumed":
+            steps.append({
+                "agent": e["agent"],
+                "label": "Cold resume — recovered from Meko checkpoint",
+                "what": e.get("reasoning", ""),
+                "to": None,
+                "payload_hash": None,
+                "passed_on": e.get("output"),
+                "withheld": [],
+                "event_id": e["event_id"],
+            })
 
     memories_used = _extract_memory_lineage(events, case_id, req, reasons)
 

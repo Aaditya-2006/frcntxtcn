@@ -8,6 +8,7 @@ from typing import Any, Type, TypeVar
 
 from pydantic import BaseModel
 from app.tracing import Ctx, emit
+from app.replay import pop_recorded_llm_output
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -285,6 +286,25 @@ async def llm_json(
     step: str,
     model_env: str = "LLM_MODEL_FAST",
 ) -> tuple[T, dict[str, Any]]:
+    recorded = pop_recorded_llm_output(agent_meko.agent_id)
+    if recorded is not None:
+        raw = (recorded.get("output") or {}).get("raw", "")
+        out = schema.model_validate_json(raw[raw.find("{"): raw.rfind("}") + 1])
+        rec_data = recorded.get("data") or {}
+        ev = await emit(
+            orch,
+            ctx,
+            "llm.call",
+            actor=agent_meko.agent_id,
+            label=f"{step} model call (replay)",
+            output={"raw": raw},
+            reasoning=recorded.get("reasoning") or getattr(out, "summary", ""),
+            model=rec_data.get("model", "replay"),
+            tokens=rec_data.get("tokens", {"in": 0, "out": 0}),
+            latency_ms=0,
+        )
+        return out, ev
+
     t0 = time.perf_counter()
     raw, usage = await complete(step, system, payload, model_env)
     ms = int((time.perf_counter() - t0) * 1000)

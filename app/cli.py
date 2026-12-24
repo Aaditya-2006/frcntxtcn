@@ -29,6 +29,9 @@ from app.readback import read_back
 from app.integrity import check_trace_integrity
 from app.swimlane import format_terminal_swimlane, render_swimlane_html
 
+from app.reconcile import reconcile_all, reconcile_case
+from app.replay import replay_case, what_if_policy
+
 cli = typer.Typer(help="Show Your Work - Auditable multi-agent purchase approval CLI.")
 
 
@@ -304,6 +307,93 @@ def swimlane(
         out_file.write_text(render_swimlane_html(evs, rep, trace_id=trace_id), encoding="utf-8")
         print(f"\nSaved swimlane HTML -> {out_file.resolve()}")
 
+
+
+@cli.command()
+def resume(
+    case_id: str = typer.Argument(..., help="Case ID to cold-resume from Meko (e.g. PO-108)"),
+) -> None:
+    """Cold-resume a failed case using only the Meko API key (Section 11)."""
+    async def _run() -> dict:
+        async with Meko("po:orchestrator") as orch, \
+                   Meko("po:intake") as m_in, \
+                   Meko("po:policy") as m_pol, \
+                   Meko("po:vendor") as m_ven, \
+                   Meko("po:budget") as m_bud, \
+                   Meko("po:decider") as m_dec:
+            agents = {
+                "intake": (m_in, intake_agent),
+                "policy": (m_pol, policy_agent),
+                "vendor": (m_ven, vendor_agent),
+                "budget": (m_bud, budget_agent),
+                "decide": (m_dec, decide_agent),
+            }
+            return await run_case(None, agents, orch, fail_at=None, resume=True, case_id=case_id)
+
+    res = asyncio.run(_run())
+    tag = " (already complete)" if res.get("already_complete") else ""
+    print(f"Resumed {case_id} -> {res['status']}{tag} | trace_id={res['trace_id']}")
+
+
+@cli.command()
+def reconcile(
+    case_id: Optional[str] = typer.Argument(None, help="Single case ID, or omit with --all"),
+    all_cases: bool = typer.Option(False, "--all", help="Reconcile all cases in the dataset"),
+    no_resend: bool = typer.Option(False, "--no-resend", help="Audit only without re-sending missing events"),
+) -> None:
+    """Verify local SQLite outbox against Meko and re-send missing events (Section 11)."""
+    async def _run() -> None:
+        async with Meko("po:orchestrator") as orch:
+            if all_cases:
+                ids = [c["id"] for c in _load_cases()]
+                rep = await reconcile_all(orch, ids, resend=not no_resend)
+                for r in rep["cases"]:
+                    status = "OK" if r.get("ok") else "DIFF"
+                    print(
+                        f"{r['case_id']:6s} | {status:4s} | local={r.get('local', 0):2d} | "
+                        f"meko={r.get('meko', 0):2d} | resent={len(r.get('resent', []))} | "
+                        f"missing={len(r.get('missing_in_meko', []))} | chain={r.get('chain_ok')}"
+                    )
+                print(f"\n{rep['summary']}")
+            else:
+                if not case_id:
+                    raise typer.BadParameter("Provide a case_id or pass --all.")
+                r = await reconcile_case(orch, case_id, resend=not no_resend)
+                print(json.dumps(r, indent=2))
+
+    asyncio.run(_run())
+
+
+@cli.command()
+def replay(
+    case_id: str = typer.Argument(..., help="Case ID to replay offline (e.g. PO-102 or PO-110)"),
+    policy: Optional[str] = typer.Option(None, "--policy", help="Optional what-if policy version (e.g. v3)"),
+) -> None:
+    """Replay a recorded trace offline (0 external calls) or run a policy what-if (Section 11)."""
+    if policy:
+        res = what_if_policy(case_id, policy)
+        print(f"WHAT-IF REPLAY: {case_id} under policy {res['policy_version']}")
+        print(f"  Recorded outcome : {res['recorded_outcome']}")
+        print(f"  What-if outcome  : {res['what_if_outcome']} ({'CHANGED' if res['changed'] else 'UNCHANGED'})")
+        print(f"  Reason           : {res['reason']}")
+        return
+
+    step_fns = {
+        "intake": intake_agent,
+        "policy": policy_agent,
+        "vendor": vendor_agent,
+        "budget": budget_agent,
+        "decide": decide_agent,
+    }
+    res = asyncio.run(replay_case(case_id, step_fns))
+    status = "MATCH" if res["ok"] else "MISMATCH"
+    print(f"OFFLINE REPLAY: {case_id} -> {status}")
+    print(f"  Outcome : recorded={res['recorded_outcome']} | replayed={res['replayed_outcome']}")
+    print(f"  Kinds   : recorded={res['recorded_count']} events | replayed={res['replayed_count']} events | match={res['kinds_match']}")
+    if res["diff"]:
+        print("  Diff:")
+        for line in res["diff"]:
+            print("   ", line)
 
 if __name__ == "__main__":
     cli()

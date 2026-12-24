@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 from pydantic import BaseModel
 from app.llm import llm_json
-from app.tracing import emit, events_for, remember
+from app.tracing import emit, events_for, remember, _REPLAY_SINK
 
 
 class Reason(BaseModel):
@@ -143,7 +143,8 @@ async def decide_agent(state, ctx, agent_meko, orch):
         )
 
     # 3. No uncited decisions, ever
-    check_evidence(decision, events_for(ctx.case_id))
+    sink = _REPLAY_SINK.get()
+    check_evidence(decision, events_for(ctx.case_id) + (sink or []))
 
     await emit(
         orch,
@@ -169,6 +170,7 @@ async def decide_agent(state, ctx, agent_meko, orch):
             ),
             why="Saved approved order to Meko memory for duplicate and split-purchase detection.",
             metadata={"case_id": ctx.case_id, "vendor": req["vendor"], "amount": req["amount"]},
+            idempotency_key="decide:memory",
         )
 
     note = {

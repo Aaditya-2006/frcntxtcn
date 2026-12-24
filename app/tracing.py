@@ -102,6 +102,8 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from contextvars import ContextVar
+from dataclasses import dataclass
 
 Path("data").mkdir(exist_ok=True)
 DB = sqlite3.connect("data/ledger.db", check_same_thread=False)
@@ -124,7 +126,21 @@ DB.execute(
 cols = [r[1] for r in DB.execute("PRAGMA table_info(events)").fetchall()]
 if "trace_id" not in cols:
     DB.execute("ALTER TABLE events ADD COLUMN trace_id TEXT")
+
+DB.execute(
+    """
+    CREATE TABLE IF NOT EXISTS side_effects (
+        idem_key TEXT PRIMARY KEY,
+        case_id  TEXT,
+        step     TEXT,
+        result   TEXT,
+        ts       REAL
+    )
+    """
+)
 DB.commit()
+
+_REPLAY_SINK: ContextVar[list[dict[str, Any]] | None] = ContextVar("replay_sink", default=None)
 
 
 def _normalize_canon(obj: Any) -> Any:
@@ -185,6 +201,43 @@ def events_for(case_id: str) -> list[dict[str, Any]]:
     ).fetchall()
     return [json.loads(r[0]) for r in rows]
 
+def lookup_trace_id(case_id: str) -> str | None:
+    row = DB.execute(
+        "SELECT trace_id FROM events WHERE case_id = ? AND trace_id IS NOT NULL ORDER BY seq DESC LIMIT 1",
+        (case_id,),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def get_idempotent_result(case_id: str, step: str) -> Any | None:
+    """Return a prior side-effect result for case_id:step (checks SQLite and recovered trace events)."""
+    if _REPLAY_SINK.get() is not None:
+        return None  # Keep offline replay isolated from real ledger.db state
+    key = f"{case_id}:{step}"
+    row = DB.execute("SELECT result FROM side_effects WHERE idem_key = ?", (key,)).fetchone()
+    if row:
+        return json.loads(row[0])
+    # Also check recovered Meko events in case ledger.db was wiped before cold resume
+    for ev in events_for(case_id):
+        if (ev.get("data") or {}).get("idempotency_key") == key:
+            out = ev.get("output") or {}
+            return out.get("result", out)
+    return None
+
+
+def record_idempotent_result(case_id: str, step: str, result: Any) -> None:
+    if _REPLAY_SINK.get() is not None:
+        return
+    key = f"{case_id}:{step}"
+    DB.execute(
+        """
+        INSERT OR IGNORE INTO side_effects (idem_key, case_id, step, result, ts)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (key, case_id, step, canon(result), time.time()),
+    )
+    DB.commit()
+    
 
 def normalize_hits(res: Any) -> list[dict[str, Any]]:
     """Normalize memory_search / knowledgebase_search responses to [{id, text, score}].
@@ -270,12 +323,17 @@ async def emit(
         "output": output,
         "data": data,
     }
+
     h = sha(ctx.last_hash + canon(body))
     ev = {**body, "prev_hash": ctx.last_hash, "hash": h}
-
-    # Outbox first so nothing is lost if Meko fails
-    store_local(ev, in_meko=0, trace_id=ctx.trace_id)
     ctx.last_id, ctx.last_hash = event_id, h
+
+    sink = _REPLAY_SINK.get()
+    if sink is not None:
+        sink.append(ev)
+        return ev
+
+    store_local(ev, in_meko=0, trace_id=ctx.trace_id)
 
     call_args: dict[str, Any] = {
         "conversation_id": ctx.trace_id,
@@ -371,14 +429,32 @@ async def remember(
     *,
     why: str,
     metadata: dict[str, Any] | None = None,
+    idempotency_key: str | None = None,
 ) -> dict[str, Any]:
-    """Write a durable memory attributed to agent_meko; log event on orch's conversation."""
+    """Write a durable memory attributed to agent_meko; idempotent when idempotency_key is set."""
+    if idempotency_key:
+        prior = get_idempotent_result(ctx.case_id, idempotency_key)
+        if prior is not None:
+            return await emit(
+                orch,
+                ctx,
+                "memory.write",
+                actor=agent_meko.agent_id,
+                label="memory skipped (idempotent)",
+                output={"text": text, "result": prior, "deduplicated": True},
+                reasoning=f"Skipped duplicate memory write ({ctx.case_id}:{idempotency_key}).",
+                idempotency_key=f"{ctx.case_id}:{idempotency_key}",
+            )
+
     res = await agent_meko.call(
         "memory_add",
         text=text,
         conversation_id=ctx.trace_id,
         metadata=json.dumps(metadata) if metadata else None,
     )
+    if idempotency_key:
+        record_idempotent_result(ctx.case_id, idempotency_key, res)
+    extra = {"idempotency_key": f"{ctx.case_id}:{idempotency_key}"} if idempotency_key else {}
     return await emit(
         orch,
         ctx,
@@ -387,4 +463,5 @@ async def remember(
         label="memory written",
         output={"text": text, "result": res},
         reasoning=why,
+        **extra,
     )
